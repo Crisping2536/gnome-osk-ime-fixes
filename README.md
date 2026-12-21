@@ -52,7 +52,7 @@ Fixes and experiments for GNOME Shell On-Screen Keyboard (OSK) + CJK/IME (IBus, 
   - Chromium 129–159 的 `WaylandInputMethodContext::DisplayVirtualKeyboard()` 在 `text-input-v3` 下为空实现，仅在聚焦时发送一次 `enable()`（触发 `Main.inputMethod` 的 `focus-in`），不会触发 `input-panel-state = ON`。
 
 ### 修复 / Fix (`extensions/osk-stable-height@local/extension.js`)
-- 监听 `Main.inputMethod` 的 `focus-in` / `focus-out`；
+- 监听 `IBusManager.getIBusManager()` 的 `focus-in` / `focus-out`（结合 `Main.inputMethod.currentFocus`）；
 - 收到 `focus-in` 后延迟 `80ms`（不干扰 GTK / Firefox 正常走 `input-panel-state`），若焦点仍在输入框内、当前处于触屏模式（`Main.keyboard.keyboardActor` 非空，键鼠模式不触发）、不在 Overview 且键盘未显示，则自动调用 `Main.keyboard.open(Main.layoutManager.focusIndex)`；
 - 应用端仍需传入 `--ozone-platform-hint=auto --enable-wayland-ime --wayland-text-input-version=3` 以启用 Wayland `text-input-v3`。
 
