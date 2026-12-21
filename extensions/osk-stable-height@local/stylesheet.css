@@ -1,0 +1,10 @@
+/* Lock OSK suggestion bar height so keypad never shrinks when CJK candidates appear */
+.word-suggestions {
+  min-height: 2.6em !important;
+  padding: 6px 12px !important;
+}
+
+.word-suggestions StButton {
+  padding: 4px 16px !important;
+  margin: 0 3px !important;
+}
