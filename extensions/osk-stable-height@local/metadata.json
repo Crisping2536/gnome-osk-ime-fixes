@@ -1,7 +1,7 @@
 {
   "uuid": "osk-stable-height@local",
   "name": "OSK Stable Height & IME Fixes",
-  "description": "Keep GNOME OSK suggestion bar height constant and fix AUTO_CAPITALIZATION surrounding-text-set signal leak / unintended uppercase under IBus CJK IMEs.",
+  "description": "Keep GNOME OSK suggestion bar height constant, fix AUTO_CAPITALIZATION surrounding-text-set leak under IBus CJK IMEs, and auto-open OSK on Wayland text-input focus-in for Chromium/Electron <160.",
   "shell-version": ["48", "49", "50", "51"],
-  "version": 2
+  "version": 3
 }

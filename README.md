@@ -41,6 +41,23 @@ Fixes and experiments for GNOME Shell On-Screen Keyboard (OSK) + CJK/IME (IBus, 
 
 ---
 
+## 3. Chromium / Electron（< 160）应用在 Wayland 下点击输入框不自动弹出 OSK（Fixed in v0.3.0）
+
+### 现象 / Symptom
+在 GNOME Wayland 触屏环境下，使用基于 Chromium 129–159 的 Electron 应用（如 Antigravity `v2.42.0` / Electron `44.9.1` / Chromium `152`、VS Code 等），即使已开启 `--ozone-platform-hint=auto --enable-wayland-ime --wayland-text-input-version=3`，点击输入框仍不会自动弹出屏幕键盘，只能手动从屏幕底部上滑召出。
+
+### 根因 / Root Cause
+- **上游 Chromium Bug [crbug/40251726](https://issues.chromium.org/issues/40251726)**（直至 Chromium `160.0.8183.0` 提交 `70781c5` 才修复）：
+  - 在 `text-input-v3` v1 协议下，Mutter 仅在客户端对已启用的 text-input **再次发送 `enable()`** 时才触发 `input-panel-state = ON` 弹出屏幕键盘；
+  - Chromium 129–159 的 `WaylandInputMethodContext::DisplayVirtualKeyboard()` 在 `text-input-v3` 下为空实现，仅在聚焦时发送一次 `enable()`（触发 `Main.inputMethod` 的 `focus-in`），不会触发 `input-panel-state = ON`。
+
+### 修复 / Fix (`extensions/osk-stable-height@local/extension.js`)
+- 监听 `Main.inputMethod` 的 `focus-in` / `focus-out`；
+- 收到 `focus-in` 后延迟 `80ms`（不干扰 GTK / Firefox 正常走 `input-panel-state`），若焦点仍在输入框内、当前处于触屏模式（`Main.keyboard.keyboardActor` 非空，键鼠模式不触发）、不在 Overview 且键盘未显示，则自动调用 `Main.keyboard.open(Main.layoutManager.focusIndex)`；
+- 应用端仍需传入 `--ozone-platform-hint=auto --enable-wayland-ime --wayland-text-input-version=3` 以启用 Wayland `text-input-v3`。
+
+---
+
 ## 安装 / Install
 ```bash
 ./install.sh
