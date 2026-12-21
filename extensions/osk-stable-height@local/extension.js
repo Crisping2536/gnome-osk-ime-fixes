@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as IBusManager from 'resource:///org/gnome/shell/misc/ibusManager.js';
 import {Keyboard} from 'resource:///org/gnome/shell/ui/keyboard.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as InputSourceManager from 'resource:///org/gnome/shell/ui/status/keyboard.js';
@@ -26,11 +27,12 @@ export default class OskStableHeightExtension extends Extension {
         // Fallback auto-open on Wayland text-input focus-in for Chromium 129-159 / Electron <160
         // (crbug/40251726: DisplayVirtualKeyboard() is a no-op under text-input-v3 until Chromium 160,
         // so Mutter receives enable/focus-in but never gets the second enable needed for input-panel-state=ON).
-        this._focusInId = Main.inputMethod.connect('focus-in', () => {
+        this._ibusManager = IBusManager.getIBusManager();
+        this._focusInId = this._ibusManager.connect('focus-in', () => {
             this._cancelAutoOpen();
             this._autoOpenId = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, AUTO_OPEN_DELAY_MS, () => {
                 this._autoOpenId = 0;
-                if (!Main.inputMethod?._currentFocus)
+                if (!Main.inputMethod?.currentFocus)
                     return;
                 if (!Main.keyboard?.keyboardActor || Main.keyboard.visible)
                     return;
@@ -40,7 +42,7 @@ export default class OskStableHeightExtension extends Extension {
             });
         });
 
-        this._focusOutId = Main.inputMethod.connect('focus-out', () => {
+        this._focusOutId = this._ibusManager.connect('focus-out', () => {
             this._cancelAutoOpen();
         });
 
@@ -125,13 +127,16 @@ export default class OskStableHeightExtension extends Extension {
     disable() {
         this._cancelAutoOpen();
 
-        if (this._focusInId) {
-            Main.inputMethod.disconnect(this._focusInId);
-            this._focusInId = 0;
-        }
-        if (this._focusOutId) {
-            Main.inputMethod.disconnect(this._focusOutId);
-            this._focusOutId = 0;
+        if (this._ibusManager) {
+            if (this._focusInId) {
+                this._ibusManager.disconnect(this._focusInId);
+                this._focusInId = 0;
+            }
+            if (this._focusOutId) {
+                this._ibusManager.disconnect(this._focusOutId);
+                this._focusOutId = 0;
+            }
+            this._ibusManager = null;
         }
 
         if (this._origUpdateLevelFromHints) {
