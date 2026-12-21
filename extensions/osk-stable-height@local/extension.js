@@ -5,9 +5,12 @@ import {Keyboard} from 'resource:///org/gnome/shell/ui/keyboard.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as InputSourceManager from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 
+const AUTO_OPEN_DELAY_MS = 80;
+
 export default class OskStableHeightExtension extends Extension {
     enable() {
         this._origUpdateLevelFromHints = Keyboard.prototype._updateLevelFromHints;
+        this._autoOpenId = 0;
 
         // Clean up any already-leaked surrounding-text-set listener on an active OSK instance
         const activeKeyboard = Main.keyboard?._keyboard;
@@ -19,6 +22,27 @@ export default class OskStableHeightExtension extends Extension {
             }
             activeKeyboard._surroundingTextId = 0;
         }
+
+        // Fallback auto-open on Wayland text-input focus-in for Chromium 129-159 / Electron <160
+        // (crbug/40251726: DisplayVirtualKeyboard() is a no-op under text-input-v3 until Chromium 160,
+        // so Mutter receives enable/focus-in but never gets the second enable needed for input-panel-state=ON).
+        this._focusInId = Main.inputMethod.connect('focus-in', () => {
+            this._cancelAutoOpen();
+            this._autoOpenId = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, AUTO_OPEN_DELAY_MS, () => {
+                this._autoOpenId = 0;
+                if (!Main.inputMethod?._currentFocus)
+                    return;
+                if (!Main.keyboard?.keyboardActor || Main.keyboard.visible)
+                    return;
+                if (Main.overview?.visible)
+                    return;
+                Main.keyboard.open(Main.layoutManager.focusIndex);
+            });
+        });
+
+        this._focusOutId = Main.inputMethod.connect('focus-out', () => {
+            this._cancelAutoOpen();
+        });
 
         Keyboard.prototype._updateLevelFromHints = function (userInputHappened) {
             if (this._latched)
@@ -91,7 +115,25 @@ export default class OskStableHeightExtension extends Extension {
         };
     }
 
+    _cancelAutoOpen() {
+        if (this._autoOpenId) {
+            GLib.source_remove(this._autoOpenId);
+            this._autoOpenId = 0;
+        }
+    }
+
     disable() {
+        this._cancelAutoOpen();
+
+        if (this._focusInId) {
+            Main.inputMethod.disconnect(this._focusInId);
+            this._focusInId = 0;
+        }
+        if (this._focusOutId) {
+            Main.inputMethod.disconnect(this._focusOutId);
+            this._focusOutId = 0;
+        }
+
         if (this._origUpdateLevelFromHints) {
             Keyboard.prototype._updateLevelFromHints = this._origUpdateLevelFromHints;
             this._origUpdateLevelFromHints = null;
