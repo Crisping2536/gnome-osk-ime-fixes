@@ -6,7 +6,7 @@ Fixes and experiments for GNOME Shell On-Screen Keyboard (OSK) + CJK/IME (IBus, 
 
 ---
 
-## 1. OSK 候选词条弹出导致按键区缩小抖动（Fixed）
+## 1. OSK 候选词条弹出导致按键区缩小抖动（Fixed in v0.1.0）
 
 ### 现象 / Symptom
 在 GNOME Wayland 触屏环境下使用中文 IBus 输入法（如 `ibus-rime`、`ibus-libpinyin`）打字时，每输入第一个字母、上方候选词条出现中文候选词后，下方按键网格会明显缩小一圈；选词上屏后键盘又弹回原高度，导致触屏输入时按键位置来回跳动。
@@ -17,30 +17,35 @@ Fixes and experiments for GNOME Shell On-Screen Keyboard (OSK) + CJK/IME (IBus, 
 - 当 IBus 推送中文候选词后，内部渲染的 `StButton`（`font-size: 1.182em` + `padding: 6px 18px`）实际高度显著大于 `17pt`；
 - 由于 `#keyboard` 总高度固定，`.word-suggestions` 增高的部分直接挤占了下方 `.key-container` 按键区的高度。
 
-### 当前方案 / Current Extension (`extensions/osk-stable-height@local`)
-通过用户级 GNOME Shell 扩展覆盖 `.word-suggestions` 与 `.word-suggestions StButton` 样式，使空白候选条与显示中文候选词时的高度保持一致，消除按键区缩放抖动（已于 Ubuntu 26.04 / GNOME Shell 50.1 + OnePlus Pad 2 Pro 实测验证）：
+### 上游目标 / Upstream Target
+- `GNOME/gnome-shell`: `data/theme/gnome-shell-sass/widgets/_keyboard.scss`
 
-```css
-.word-suggestions {
-  min-height: 2.6em !important;
-  padding: 6px 12px !important;
-}
+---
 
-.word-suggestions StButton {
-  padding: 4px 16px !important;
-  margin: 0 3px !important;
-}
-```
+## 2. 上滑召出键盘后输入第二个字母失控转大写（Fixed in v0.2.0）
 
-### 安装 / Install
+### 现象 / Symptom
+在支持 `AUTO_CAPITALIZATION` / `TITLECASE` 的空输入框中（尤其是从屏幕底部上滑召出 OSK 时），使用中文 IBus 输入法（如 `ibus-rime`）打拼音时，在输入第一个字母之后，键盘会不可控地自动切回大写（Shift），导致后续字母变成大写（在 Rime 中直接误触发英文输入模式）。
+
+### 根因 / Root Cause (`js/ui/keyboard.js:1328-1362`)
+1. **信号泄漏（Signal Leak）**：在 `Keyboard._updateLevelFromHints()` 中监听 `Main.inputMethod` 的 `surrounding-text-set` 信号时，当 `!text || cursor === 0`（空缓冲区）直接执行了 `this._setActiveLevel('shift'); return;`，**跳过了末尾的 `Main.inputMethod.disconnect(this._surroundingTextId)`**，导致监听器永久泄漏。
+2. **Preedit 未计入 `surrounding-text`**：中文拼音在选词上屏前处于 Preedit 预编辑态，输入框内已提交文本仍为空（`cursor === 0`）。每次按键后应用/IBus 刷新 `surrounding-text-set` 时，泄漏的监听器都会再次触发 `this._setActiveLevel('shift')`，强行把键盘切回大写。
+3. **未区分 IBus CJK 输入源**：中文拼音输入不应触发西文句首自动大写。
+
+### 修复 / Fix (`extensions/osk-stable-height@local/extension.js`)
+- 在 `surrounding-text-set` 回调入口即断开并清零 `this._surroundingTextId`，彻底修复空缓冲区早退导致的信号泄漏；
+- 当当前输入源为 IBus 引擎（`INPUT_SOURCE_TYPE_IBUS`）或候选词条可见时，跳过 `AUTO_CAPITALIZATION` / `TITLECASE` 自动切 Shift（保留手动 Shift / CapsLock 与英文布局的正常自动大写）。
+
+### 上游目标 / Upstream Target
+- `GNOME/gnome-shell`: `js/ui/keyboard.js` (`Keyboard._updateLevelFromHints`)
+
+---
+
+## 安装 / Install
 ```bash
 ./install.sh
 ```
-Wayland 会话下首次安装后需注销并重新登录生效。如需关闭：
+Wayland 会话下首次安装或更新 `extension.js` 后需注销并重新登录生效。如需关闭：
 ```bash
 gnome-extensions disable osk-stable-height@local
 ```
-
-### 上游提交方向 / Upstream Target
-- 上游仓库：`GNOME/gnome-shell`
-- 目标样式文件：`data/theme/gnome-shell-sass/widgets/_keyboard.scss`（`.word-suggestions` 的 `min-height` 与按钮垂直 padding 应保证空态与含 CJK 候选按钮态高度一致，避免布局重排）。

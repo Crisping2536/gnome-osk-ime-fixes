@@ -1,7 +1,7 @@
 {
   "uuid": "osk-stable-height@local",
-  "name": "OSK Stable Height",
-  "description": "Keep GNOME On-Screen Keyboard suggestion bar height constant so the keypad never shrinks when CJK/IME candidates appear.",
+  "name": "OSK Stable Height & IME Fixes",
+  "description": "Keep GNOME OSK suggestion bar height constant and fix AUTO_CAPITALIZATION surrounding-text-set signal leak / unintended uppercase under IBus CJK IMEs.",
   "shell-version": ["48", "49", "50", "51"],
-  "version": 1
+  "version": 2
 }
