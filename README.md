@@ -54,7 +54,8 @@ Fixes and experiments for GNOME Shell On-Screen Keyboard (OSK) + CJK/IME (IBus, 
 ### 修复 / Fix (`extensions/osk-stable-height@local/extension.js`)
 - 监听 `IBusManager.getIBusManager()` 的 `focus-in` / `focus-out`（结合 `Main.inputMethod.currentFocus`）；
 - 收到 `focus-in` 后延迟 `80ms`（不干扰 GTK / Firefox 正常走 `input-panel-state`），若焦点仍在输入框内、当前处于触屏模式（`Main.keyboard.keyboardActor` 非空，键鼠模式不触发）、不在 Overview 且键盘未显示，则自动调用 `Main.keyboard.open(Main.layoutManager.focusIndex)`；
-- 应用端仍需传入 `--ozone-platform-hint=auto --enable-wayland-ime --wayland-text-input-version=3` 以启用 Wayland `text-input-v3`。
+- 应用端仍需传入 `--ozone-platform-hint=auto --enable-wayland-ime --wayland-text-input-version=3` 以启用 Wayland `text-input-v3`；
+- 支持按窗口 `WM_CLASS` 排除自动弹键盘（`v0.3.2` 默认在 `AUTO_OPEN_EXCLUDED_WM_CLASSES` 中排除 `com.microsoft.VSCode` / `code`，避免 VS Code 点代码时误弹键盘，仍保留手动从底部上滑召出）。
 
 ---
 
