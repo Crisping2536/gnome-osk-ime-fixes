@@ -7,10 +7,26 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as InputSourceManager from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 
 const AUTO_OPEN_DELAY_MS = 80;
+const AUTO_OPEN_EXCLUDED_WM_CLASSES = new Set([
+    'code',
+    'com.microsoft.vscode',
+    'code-url-handler',
+]);
+
+function isAutoOpenSuppressed() {
+    const win = global.display?.focus_window;
+    if (!win)
+        return false;
+    const wmClass = (win.get_wm_class?.() ?? '').toLowerCase();
+    const wmInstance = (win.get_wm_class_instance?.() ?? '').toLowerCase();
+    return AUTO_OPEN_EXCLUDED_WM_CLASSES.has(wmClass) ||
+        AUTO_OPEN_EXCLUDED_WM_CLASSES.has(wmInstance);
+}
 
 export default class OskStableHeightExtension extends Extension {
     enable() {
         this._origUpdateLevelFromHints = Keyboard.prototype._updateLevelFromHints;
+        this._origOnKeyboardStateChanged = Keyboard.prototype._onKeyboardStateChanged;
         this._autoOpenId = 0;
 
         // Clean up any already-leaked surrounding-text-set listener on an active OSK instance
@@ -24,14 +40,27 @@ export default class OskStableHeightExtension extends Extension {
             activeKeyboard._surroundingTextId = 0;
         }
 
+        // Suppress automatic OSK popups (input-panel-state = ON) for excluded apps like VS Code,
+        // while still allowing manual bottom-edge swipe-up (gestureActivate) and closing (OFF).
+        const origOnKeyboardStateChanged = this._origOnKeyboardStateChanged;
+        Keyboard.prototype._onKeyboardStateChanged = function (controller, state) {
+            if (state === Clutter.InputPanelState.ON && isAutoOpenSuppressed())
+                return;
+            return origOnKeyboardStateChanged.call(this, controller, state);
+        };
+
         // Fallback auto-open on Wayland text-input focus-in for Chromium 129-159 / Electron <160
         // (crbug/40251726: DisplayVirtualKeyboard() is a no-op under text-input-v3 until Chromium 160,
         // so Mutter receives enable/focus-in but never gets the second enable needed for input-panel-state=ON).
         this._ibusManager = IBusManager.getIBusManager();
         this._focusInId = this._ibusManager.connect('focus-in', () => {
             this._cancelAutoOpen();
+            if (isAutoOpenSuppressed())
+                return;
             this._autoOpenId = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, AUTO_OPEN_DELAY_MS, () => {
                 this._autoOpenId = 0;
+                if (isAutoOpenSuppressed())
+                    return;
                 if (!Main.inputMethod?.currentFocus)
                     return;
                 if (!Main.keyboard?.keyboardActor || Main.keyboard.visible)
@@ -137,6 +166,11 @@ export default class OskStableHeightExtension extends Extension {
                 this._focusOutId = 0;
             }
             this._ibusManager = null;
+        }
+
+        if (this._origOnKeyboardStateChanged) {
+            Keyboard.prototype._onKeyboardStateChanged = this._origOnKeyboardStateChanged;
+            this._origOnKeyboardStateChanged = null;
         }
 
         if (this._origUpdateLevelFromHints) {
