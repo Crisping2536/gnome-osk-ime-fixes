@@ -7,7 +7,6 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as InputSourceManager from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 
 const AUTO_OPEN_DELAY_MS = 80;
-const SHOW_KEYBOARD_KEY = 'screen-keyboard-enabled';
 const AUTO_OPEN_EXCLUDED_WM_CLASSES = new Set([
     'code',
     'com.microsoft.vscode',
@@ -24,80 +23,11 @@ function isAutoOpenSuppressed() {
         AUTO_OPEN_EXCLUDED_WM_CLASSES.has(wmInstance);
 }
 
-function isRealPhysicalKeyboard(device) {
-    if (!device || device.get_device_type() !== Clutter.InputDeviceType.KEYBOARD_DEVICE)
-        return false;
-    const node = device.get_device_node?.() ?? '';
-    if (!node.startsWith('/dev/input/'))
-        return false;
-    const name = (device.get_device_name?.() ?? '').toLowerCase();
-    if (name.includes('pwrkey') || name.includes('resin') ||
-        name.includes('gpio-keys') || name.includes('jack'))
-        return false;
-    return true;
-}
-
 export default class OskStableHeightExtension extends Extension {
     enable() {
         this._origUpdateLevelFromHints = Keyboard.prototype._updateLevelFromHints;
         this._origOnKeyboardStateChanged = Keyboard.prototype._onKeyboardStateChanged;
-        this._origSyncEnabled = Main.keyboard?._syncEnabled ?? null;
         this._autoOpenId = 0;
-        this._touchActive = Boolean(Main.keyboard?._lastDeviceIsTouchscreen?.());
-        this._lastDeviceSigId = 0;
-
-        // Allow OSK whenever the user is actively interacting via touchscreen even if a
-        // physical keyboard/touchpad remains attached (e.g. magnetic keyboard folded behind
-        // the tablet where firmware disables keys without emitting SW_TABLET_MODE).
-        // Typing on a real physical keyboard or using a touchpad/mouse hides and disables OSK.
-        const kbMgr = Main.keyboard;
-        const ext = this;
-        if (kbMgr && this._origSyncEnabled) {
-            kbMgr._syncEnabled = function () {
-                const enableKeyboard = this._a11yApplicationsSettings.get_boolean(SHOW_KEYBOARD_KEY);
-                const autoEnabled =
-                    (this._seat.get_touch_mode() || ext._touchActive) &&
-                    this._lastDeviceIsTouchscreen();
-                const enabled = enableKeyboard || autoEnabled;
-
-                if (!enabled && !this._keyboard)
-                    return;
-
-                if (enabled && !this._keyboard) {
-                    this._keyboard = new Keyboard();
-                    this._keyboard.connect('visibility-changed', () => {
-                        this.emit('visibility-changed');
-                        this._bottomDragGesture.enabled = !this._keyboard.visible;
-                    });
-                } else if (!enabled && this._keyboard) {
-                    this._keyboard.setCursorLocation(null);
-                    this._keyboard.destroy();
-                    this._keyboard = null;
-                    this._bottomDragGesture.enabled = true;
-                }
-            };
-
-            this._lastDeviceSigId = global.backend.connect('last-device-changed', (_backend, device) => {
-                if (!device)
-                    return;
-                const dtype = device.get_device_type();
-                if (dtype === Clutter.InputDeviceType.TOUCHSCREEN_DEVICE) {
-                    if (!this._touchActive) {
-                        this._touchActive = true;
-                        kbMgr._syncEnabled();
-                    }
-                } else if (dtype === Clutter.InputDeviceType.TOUCHPAD_DEVICE ||
-                           dtype === Clutter.InputDeviceType.POINTER_DEVICE ||
-                           isRealPhysicalKeyboard(device)) {
-                    if (this._touchActive) {
-                        this._touchActive = false;
-                        kbMgr._syncEnabled();
-                    }
-                }
-            });
-
-            kbMgr._syncEnabled();
-        }
 
         // Clean up any already-leaked surrounding-text-set listener on an active OSK instance
         const activeKeyboard = Main.keyboard?._keyboard;
@@ -225,17 +155,6 @@ export default class OskStableHeightExtension extends Extension {
 
     disable() {
         this._cancelAutoOpen();
-
-        if (this._lastDeviceSigId) {
-            global.backend.disconnect(this._lastDeviceSigId);
-            this._lastDeviceSigId = 0;
-        }
-
-        if (Main.keyboard && this._origSyncEnabled) {
-            Main.keyboard._syncEnabled = this._origSyncEnabled;
-            this._origSyncEnabled = null;
-            Main.keyboard._syncEnabled();
-        }
 
         if (this._ibusManager) {
             if (this._focusInId) {
